@@ -1,0 +1,73 @@
+# ============================
+# Source: GCP Pub/Sub (IAM Admin Activity)
+# ============================
+[sources.gcp_iam_pubsub]
+type = "gcp_pubsub"
+project = "<PROJECT_ID_REAL>"            # ex: "effortless-cat-192912"
+subscription = "gcp-iam-admin-logs-sub"
+credentials_path = "/etc/vector/creds/gcp-iam-creds.json"
+ack_deadline_secs = 20
+
+# ============================
+# Transform: Parse GCP IAM Audit Log
+# ============================
+[transforms.parse_gcp_iam]
+type = "remap"
+inputs = ["gcp_iam_pubsub"]
+source = '''
+raw, _ = to_string(.message)
+event = parse_json(raw) ?? { "raw": raw, "parse_error": true }
+. = event
+
+.log_type        = "gcp_iam_admin"
+.gcp_project_id  = .resource.labels.project_id || null
+.iam_principal   = .protoPayload.authenticationInfo.principalEmail || null
+.iam_method      = .protoPayload.methodName || null
+.iam_service     = .protoPayload.serviceName || null
+.iam_resource    = .protoPayload.resourceName || null
+'''
+
+# ============================
+# Sink: Console (debug)
+# ============================
+[sinks.console]
+type = "console"
+inputs = ["parse_gcp_iam"]
+encoding.codec = "json"
+
+# ============================
+# Source: GCP Pub/Sub (IAM Admin Activity)
+# ============================
+[sources.gcp_iam_pubsub]
+type = "gcp_pubsub"
+project = "<PROJECT_ID_REAL>"            # ex: "effortless-cat-192912"
+subscription = "gcp-iam-admin-logs-sub"
+credentials_path = "/etc/vector/creds/gcp-iam-creds.json"
+ack_deadline_secs = 20
+
+# ============================
+# Transform: Parse GCP IAM Audit Log
+# ============================
+[transforms.parse_gcp_iam]
+type = "remap"
+inputs = ["gcp_iam_pubsub"]
+source = '''
+raw, _ = to_string(.message)
+event = parse_json(raw) ?? { "raw": raw, "parse_error": true }
+. = event
+
+.log_type        = "gcp_iam_admin"
+.gcp_project_id  = .resource.labels.project_id || null
+.iam_principal   = .protoPayload.authenticationInfo.principalEmail || null
+.iam_method      = .protoPayload.methodName || null
+.iam_service     = .protoPayload.serviceName || null
+.iam_resource    = .protoPayload.resourceName || null
+'''
+
+# ============================
+# Sink: Console (debug)
+# ============================
+[sinks.console]
+type = "console"
+inputs = ["parse_gcp_iam"]
+encoding.codec = "json"

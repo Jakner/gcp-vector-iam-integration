@@ -1,0 +1,34 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: vector-config
+  namespace: logging
+data:
+  vector.toml: |
+    [sources.gcp_iam_pubsub]
+    type = "gcp_pubsub"
+    project = "<PROJECT_ID_REAL>"
+    subscription = "gcp-iam-admin-logs-sub"
+    credentials_path = "/etc/vector/creds/gcp-iam-creds.json"
+    ack_deadline_secs = 20
+
+    [transforms.parse_gcp_iam]
+    type = "remap"
+    inputs = ["gcp_iam_pubsub"]
+    source = '''
+    raw, _ = to_string(.message)
+    event = parse_json(raw) ?? { "raw": raw, "parse_error": true }
+    . = event
+
+    .log_type        = "gcp_iam_admin"
+    .gcp_project_id  = .resource.labels.project_id || null
+    .iam_principal   = .protoPayload.authenticationInfo.principalEmail || null
+    .iam_method      = .protoPayload.methodName || null
+    .iam_service     = .protoPayload.serviceName || null
+    .iam_resource    = .protoPayload.resourceName || null
+    '''
+
+    [sinks.console]
+    type = "console"
+    inputs = ["parse_gcp_iam"]
+    encoding.codec = "json"

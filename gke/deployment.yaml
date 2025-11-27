@@ -1,0 +1,43 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: vector-gcp-iam
+  namespace: logging
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: vector-gcp-iam
+  template:
+    metadata:
+      labels:
+        app: vector-gcp-iam
+    spec:
+      serviceAccountName: vector-gcp-iam
+      containers:
+        - name: vector
+          image: timberio/vector:0.51.1-debian
+          args:
+            - "--config"
+            - "/etc/vector/vector.toml"
+          volumeMounts:
+            - name: vector-config
+              mountPath: /etc/vector/vector.toml
+              subPath: vector.toml
+            # Se usar chave JSON em secret:
+            # - name: gcp-creds
+            #   mountPath: /etc/vector/creds
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "128Mi"
+            limits:
+              cpu: "500m"
+              memory: "512Mi"
+      volumes:
+        - name: vector-config
+          configMap:
+            name: vector-config
+        # - name: gcp-creds
+        #   secret:
+        #     secretName: gcp-iam-creds

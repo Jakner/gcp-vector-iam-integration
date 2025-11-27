@@ -1,0 +1,21 @@
+name: CI - Vector Config Validate
+
+on:
+  push:
+    paths:
+      - "vector/vector.toml"
+      - "gke/configmap-vector.yaml"
+      - ".github/workflows/ci-vector-validate.yml"
+  pull_request:
+
+jobs:
+  validate-vector-config:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Run Vector validate
+        uses: timberio/vector-action@v0.4.0
+        with:
+          config: "vector/vector.toml"
