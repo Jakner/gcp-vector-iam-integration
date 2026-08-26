@@ -1,48 +1,43 @@
-# GCP IAM Logs → Vector → OpenSearch
+# GCP IAM Audit Logs → Pub/Sub → Vector → OpenSearch Pipeline
 
-This repository documents and provides example configs for a full pipeline:
+A reference implementation of a centralized IAM audit-log pipeline on GCP: **Cloud Audit Logs (Admin Activity) are routed through Pub/Sub and processed by [Vector](https://vector.dev/) on GKE**, then shipped to a search/observability backend.
 
-- **Google Cloud Audit Logs – Admin Activity (IAM)**
-- **Log Router Sink → Pub/Sub Topic**
-- **Pub/Sub Subscription (pull)**
-- **Vector Agent (Docker / GKE)**
-- **VRL Transform (parsing & normalization)**
-- **Output to OpenSearch / Elastic / Loki / Kafka**
+```
+GCP IAM Admin Activity ──▶ Log Router Sink ──▶ Pub/Sub topic/subscription
+                                                       │
+                                                       ▼
+                                          [ Vector on GKE ]
+                                       VRL transform (normalize)
+                                                       │
+                                    ┌──────────────────┼──────────────────┐
+                                    ▼                  ▼                  ▼
+                              OpenSearch        Elasticsearch      Loki / Kafka
+```
 
-## Contents
+This is the GCP counterpart to [`EksKube2iam`](https://github.com/Jakner/EksKube2iam), which builds the equivalent pipeline on AWS (CloudTrail + SQS + EKS + kube2iam). Building both back to back was a deliberate way to compare how the same log-pipeline pattern maps onto each cloud's native primitives (Log Router + Pub/Sub vs. CloudTrail + S3 + SQS) and IAM model (Workload Identity vs. kube2iam).
 
-- `docs/full_docs.md` – Full documentation of the integration (PT-BR).
-- `diagrams/architecture.md` – Mermaid diagram for the log pipeline.
-- `vector/vector.toml` – Example Vector configuration.
-- `gke/` – Example manifests for running Vector on GKE.
-- `.github/workflows/ci-vector-validate.yml` – CI to validate Vector config.
+## Repository structure
 
-## Quick Start (Docker + Pub/Sub)
+| Path | Purpose |
+|---|---|
+| `gke/` | Kubernetes manifests for deploying Vector on GKE |
+| `vector/` | Vector configuration — Pub/Sub source, VRL `remap` transform for IAM log normalization, output sinks |
+| `docs/` | Setup notes and pipeline documentation |
+| `diagrams/` | Architecture diagrams |
+| `.github/` | CI workflow to validate the Vector configuration on push |
 
-1. Create a **Pub/Sub Topic** and **Subscription**:
-   - Topic: `gcp-iam-admin-logs`
-   - Subscription: `gcp-iam-admin-logs-sub`
+## Quick start
 
-2. Create a **Log Router Sink** to forward IAM Admin Activity logs to Pub/Sub.
+1. Create the Pub/Sub topic and subscription that will receive IAM Admin Activity logs
+2. Configure a Log Router Sink to forward IAM logs to that topic
+3. Set up a service account with Pub/Sub subscriber permissions (bound to the Vector pod via Workload Identity)
+4. Run Vector (locally in Docker, or deployed via `gke/`) with the provided configuration
+5. Trigger an IAM event (add/remove a role) and confirm it flows through — via Vector's logs or the configured output sink
 
-3. Create a `gcp-iam-creds.json` for a service account with:
-   - `roles/pubsub.subscriber` on the subscription
+## Output flexibility
 
-4. Place:
-   - `vector/vector.toml` → inside this repo
-   - `gcp-iam-creds.json` → in a secure path (ex: `C:\vector\gcp-iam-creds.json`)
+The Vector config supports multiple destinations (OpenSearch, Elasticsearch, Loki, Kafka) via VRL transforms and sink swapping — the same normalized event stream can fan out to whichever backend a given environment already standardizes on, without touching the ingestion side.
 
-5. Run Vector via Docker:
+## Status
 
-   ```powershell
-   docker run -d `
-     -v "C:\vector\vector.toml:/etc/vector/vector.toml:ro" `
-     -v "C:\vector\gcp-iam-creds.json:/etc/vector/creds/gcp-iam-creds.json:ro" `
-     -p 8686:8686 `
-     --name vector-agent `
-     timberio/vector:0.51.1-debian `
-     --config /etc/vector/vector.toml
-6. Generate IAM events (add/remove a role) and watch:
-    
-    docker logs vector-agent -f
-
+Reference implementation with a working CI check on the Vector config (`.github/`), not a production deployment. It's meant to demonstrate the pattern — Log Router → Pub/Sub → Vector, IAM-scoped via Workload Identity — that a production rollout would build on.
